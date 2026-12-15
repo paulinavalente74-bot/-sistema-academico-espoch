@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Evaluación de Estudiantes</title>
+<style>
+body { font-family: Arial; background: #f2f2f2; padding: 20px; }
+.contenedor { background: white; max-width: 800px; margin: auto; padding: 20px; border-radius: 10px; }
+h1 { text-align: center; color: #1a5276; }
+input, button { width: 100%; padding: 10px; margin: 5px 0; border-radius: 5px; border: 1px solid #ccc; }
+button { background: #1a5276; color: white; border: none; cursor: pointer; font-weight: bold; }
+table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+th { background: #1a5276; color: white; }
+.resumen { display: flex; justify-content: space-around; margin-top: 15px; font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="contenedor">
+<h1>Evaluación de Estudiantes</h1>
+<form method="POST" action="/agregar">
+<input type="text" name="nombre" placeholder="Nombre del estudiante" required>
+<input type="number" step="0.01" name="nota_medio" placeholder="Nota medio ciclo (0-10)" required>
+<input type="number" step="0.01" name="nota_fin" placeholder="Nota fin de ciclo (0-10)" required>
+<input type="number" step="0.01" name="asistencia" placeholder="Asistencia % (0-100)" required>
+<input type="number" step="0.01" name="nota_recuperacion" placeholder="Nota recuperación (si no tiene, deja 0)">
+<button type="submit">Agregar otro estudiante</button>
+</form>
+<div class="resumen">
+<span>Total: {{ total }}</span>
+<span>Aprobados: {{ aprobados }}</span>
+<span>Reprobados: {{ reprobados }}</span>
+</div>
+<table>
+<tr>
+<th>Nombre</th><th>Medio</th><th>Fin</th><th>Asistencia</th><th>Promedio</th><th>Estado</th>
+</tr>
+{% for e in estudiantes %}
+<tr>
+<td>{{ e.nombre }}</td>
+<td>{{ e.medio }}</td>
+<td>{{ e.fin }}</td>
+<td>{{ e.asistencia }}%</td>
+<td>{{ e.promedio }}</td>
+<td>{{ e.estado }}</td>
+</tr>
+{% endfor %}
+</table>
+</div>
+</body>
+</html>
