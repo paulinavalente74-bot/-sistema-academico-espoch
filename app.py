@@ -1,40 +1,45 @@
 import os
 from flask import Flask, render_template, request, redirect
-import libsql
+import requests
 
 app = Flask(__name__)
 
-# AQUÍ PEGAS TU URL Y TU TOKEN, como dice el ING
-URL = "libsql://sistema-academico-paulinavalente74-bot.aws-sa-east-1.turso.io"
-TOKEN = "AQUI_PEGAS_TU_TOKEN_QUE_EMPIEZA_CON_eyJhbG"
+# PEGA AQUÍ TU URL Y TOKEN
+TURSO_URL = "libsql://sistema-academico-paulinavalente74-bot.aws-sa-east-1.turso.io"
+TURSO_TOKEN = "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTc5OTI1NjcsImlkIjoiMDFhMjljMDctNjYwMS03OTMxLWFlYTEtYTIwZWMzZDAxMzUyIiwia2lkIjoiSExSLWR5YS1fMGU4eEZiejE1Zzd6cHA4V3FhYWkwb1VzWVpvd25EeUFmZyIsInJpZCI6ImE2NmNmMGMwLTM2ODktNDFiOC05ODA4LWY3YTBjMjdjYjUwZiJ9.K_qFz_DfeE5aOsRhSwNTZ9qyiKgrTWGrMZyfEZvS0L06addPYFjgXpypBqGmDAlv8FYbwUP3p60dmZErCe7bBw"
 
-def get_db():
-    return libsql.connect(URL, auth_token=TOKEN)
+# Convertir libsql:// a https:// para la API HTTP
+HTTP_URL = TURSO_URL.replace("libsql://", "https://") + "/v2/pipeline"
+HEADERS = {"Authorization": f"Bearer {TURSO_TOKEN}", "Content-Type": "application/json"}
 
-with get_db() as con:
-    con.execute("""
-        CREATE TABLE IF NOT EXISTS estudiantes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nombre TEXT,
-            nota_medio REAL,
-            nota_fin REAL,
-            asistencia REAL,
-            nota_recuperacion REAL,
-            promedio REAL,
-            resultado TEXT
-        )
-    """)
-    con.commit()
+def db(sql, args=[]):
+    # args: lista de valores para los ?
+    stmt = {"sql": sql}
+    if args:
+        stmt["args"] = [{"type": "text", "value": str(a)} if isinstance(a, str) else {"type": "float", "value": float(a)} if a is not None else {"type": "null"} for a in args]
+    r = requests.post(HTTP_URL, headers=HEADERS, json={"requests": [{"type": "execute", "stmt": stmt}, {"type": "close"}]})
+    data = r.json()
+    return data
+
+# Crear tabla
+db("CREATE TABLE IF NOT EXISTS estudiantes (id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT, nota_medio REAL, nota_fin REAL, asistencia REAL, nota_recuperacion REAL, promedio REAL, resultado TEXT)")
 
 @app.route("/")
 def index():
-    with get_db() as con:
-        rows = con.execute("SELECT * FROM estudiantes ORDER BY id DESC").fetchall()
+    res = db("SELECT * FROM estudiantes ORDER BY id DESC")
+    rows = []
+    try:
+        # Turso devuelve rows en results[0].response.result.rows
+        rows = res["results"][0]["response"]["result"]["rows"]
+    except:
+        rows = []
     estudiantes = []
     for r in rows:
-        estudiantes.append({"id": r[0], "nombre": r[1], "nota_medio": r[2], "nota_fin": r[3], "asistencia": r[4], "nota_recuperacion": r[5], "promedio": r[6], "resultado": r[7]})
+        # cada fila viene como lista de {value: ...}
+        vals = [c.get("value") if isinstance(c, dict) else c for c in r]
+        estudiantes.append({"id": vals[0], "nombre": vals[1], "nota_medio": vals[2], "nota_fin": vals[3], "asistencia": vals[4], "nota_recuperacion": vals[5], "promedio": vals[6], "resultado": vals[7]})
     total = len(estudiantes)
-    aprobados = sum(1 for e in estudiantes if "APRUEBA" in e["resultado"])
+    aprobados = sum(1 for e in estudiantes if e["resultado"] and "APRUEBA" in str(e["resultado"]))
     reprobados = total - aprobados
     return render_template("index.html", estudiantes=estudiantes, total=total, aprobados=aprobados, reprobados=reprobados)
 
@@ -66,9 +71,7 @@ def guardar():
                     resultado = "APRUEBA con el examen de recuperación"
                 else:
                     resultado = "REPRUEBA por notas con examen de recuperación"
-    with get_db() as con:
-        con.execute("INSERT INTO estudiantes (nombre, nota_medio, nota_fin, asistencia, nota_recuperacion, promedio, resultado) VALUES (?, ?, ?, ?, ?, ?, ?)", (nombre, nota_medio, nota_fin, asistencia, nota_recuperacion, promedio, resultado))
-        con.commit()
+    db("INSERT INTO estudiantes (nombre, nota_medio, nota_fin, asistencia, nota_recuperacion, promedio, resultado) VALUES (?, ?, ?, ?, ?, ?, ?)", [nombre, nota_medio, nota_fin, asistencia, nota_recuperacion, promedio, resultado])
     return redirect("/")
 
 if __name__ == "__main__":
